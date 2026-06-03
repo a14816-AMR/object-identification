@@ -1,0 +1,243 @@
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font-sans); }
+  .app { padding: 1rem 0; max-width: 680px; }
+  .header { margin-bottom: 1.25rem; }
+  .header h2 { font-size: 18px; font-weight: 500; color: var(--color-text-primary); }
+  .header p { font-size: 13px; color: var(--color-text-secondary); margin-top: 4px; }
+  .camera-wrap { position: relative; border-radius: var(--border-radius-lg); overflow: hidden; border: 0.5px solid var(--color-border-tertiary); background: var(--color-background-secondary); aspect-ratio: 4/3; max-height: 320px; display: flex; align-items: center; justify-content: center; }
+  #video { width: 100%; height: 100%; object-fit: cover; display: none; }
+  #canvas { display: none; }
+  .cam-placeholder { text-align: center; color: var(--color-text-secondary); font-size: 13px; }
+  .cam-placeholder i { font-size: 32px; display: block; margin-bottom: 8px; }
+  .scan-line { position: absolute; top: 0; left: 0; width: 100%; height: 2px; background: linear-gradient(90deg, transparent, #1D9E75, transparent); animation: scan 2s linear infinite; opacity: 0; }
+  .scan-line.active { opacity: 1; }
+  @keyframes scan { 0% { top: 0; } 100% { top: 100%; } }
+  .corner { position: absolute; width: 20px; height: 20px; opacity: 0; transition: opacity 0.3s; }
+  .corner.active { opacity: 1; }
+  .c-tl { top: 10px; left: 10px; border-top: 2px solid #1D9E75; border-left: 2px solid #1D9E75; }
+  .c-tr { top: 10px; right: 10px; border-top: 2px solid #1D9E75; border-right: 2px solid #1D9E75; }
+  .c-bl { bottom: 10px; left: 10px; border-bottom: 2px solid #1D9E75; border-left: 2px solid #1D9E75; }
+  .c-br { bottom: 10px; right: 10px; border-bottom: 2px solid #1D9E75; border-right: 2px solid #1D9E75; }
+  .controls { display: flex; gap: 8px; margin-top: 12px; }
+  .btn-start { flex: 1; padding: 10px; border-radius: var(--border-radius-md); border: 0.5px solid var(--color-border-secondary); font-size: 14px; cursor: pointer; background: var(--color-background-primary); color: var(--color-text-primary); transition: background 0.15s; }
+  .btn-start:hover { background: var(--color-background-secondary); }
+  .btn-capture { flex: 2; padding: 10px; border-radius: var(--border-radius-md); border: 0.5px solid #0F6E56; font-size: 14px; cursor: pointer; background: #E1F5EE; color: #085041; font-weight: 500; transition: all 0.15s; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn-capture:hover { background: #9FE1CB; }
+  .btn-capture:disabled { opacity: 0.4; cursor: not-allowed; }
+  .result-card { margin-top: 16px; background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem 1.25rem; display: none; }
+  .result-card.visible { display: block; }
+  .obj-name { font-size: 20px; font-weight: 500; color: var(--color-text-primary); margin-bottom: 4px; }
+  .obj-emoji { font-size: 28px; margin-right: 8px; }
+  .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .info-item { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 10px 12px; }
+  .info-label { font-size: 11px; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; display: flex; align-items: center; gap: 4px; }
+  .info-val { font-size: 13px; color: var(--color-text-primary); line-height: 1.4; }
+  .ecoponto { margin-top: 12px; border-radius: var(--border-radius-md); padding: 10px 14px; font-size: 13px; display: flex; align-items: center; gap: 10px; }
+  .ecoponto.papel { background: #FAEEDA; color: #633806; border: 0.5px solid #EF9F27; }
+  .ecoponto.plastico { background: #E6F1FB; color: #042C53; border: 0.5px solid #378ADD; }
+  .ecoponto.vidro { background: #EAF3DE; color: #173404; border: 0.5px solid #639922; }
+  .ecoponto.cinzento { background: #F1EFE8; color: #2C2C2A; border: 0.5px solid #888780; }
+  .ecoponto.pilhas { background: #FBEAF0; color: #4B1528; border: 0.5px solid #D4537E; }
+  .ecoponto.none { display: none; }
+  .ecoponto-icon { font-size: 22px; }
+  .loading-dots { display: inline-flex; gap: 4px; margin-left: 8px; }
+  .loading-dots span { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: dot 1.2s infinite; }
+  .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes dot { 0%,80%,100% { opacity: 0.2; } 40% { opacity: 1; } }
+  .api-note { margin-top: 10px; padding: 8px 12px; background: var(--color-background-secondary); border-radius: var(--border-radius-md); font-size: 12px; color: var(--color-text-secondary); display: flex; align-items: center; gap: 6px; }
+  .key-input-wrap { margin-bottom: 12px; display: flex; gap: 8px; }
+  .key-input-wrap input { flex: 1; font-size: 13px; padding: 8px 10px; border-radius: var(--border-radius-md); border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); color: var(--color-text-primary); }
+  .key-input-wrap button { padding: 8px 14px; font-size: 13px; border-radius: var(--border-radius-md); border: 0.5px solid var(--color-border-secondary); cursor: pointer; background: var(--color-background-primary); color: var(--color-text-primary); }
+</style>
+
+<div class="app">
+  <div class="header">
+    <h2><i class="ti ti-scan" aria-hidden="true" style="margin-right:6px;"></i>Identificador de Objetos</h2>
+    <p>Aponte a câmera para qualquer objeto e capture para identificar</p>
+  </div>
+
+  <div class="key-input-wrap">
+    <input type="password" id="apiKeyInput" placeholder="Cole aqui a sua Gemini API Key..." />
+    <button onclick="saveKey()">Guardar</button>
+  </div>
+
+  <div class="camera-wrap" id="cameraWrap">
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+    <div class="cam-placeholder" id="camPlaceholder">
+      <i class="ti ti-camera" aria-hidden="true"></i>
+      Clique em "Ligar Câmera"
+    </div>
+    <div class="scan-line" id="scanLine"></div>
+    <div class="corner c-tl" id="c1"></div>
+    <div class="corner c-tr" id="c2"></div>
+    <div class="corner c-bl" id="c3"></div>
+    <div class="corner c-br" id="c4"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn-start" id="btnCam" onclick="toggleCamera()">
+      <i class="ti ti-camera" aria-hidden="true"></i> Ligar Câmera
+    </button>
+    <button class="btn-capture" id="btnCapture" disabled onclick="captureAndAnalyze()">
+      <i class="ti ti-circle-dot" aria-hidden="true"></i> Capturar e Identificar
+    </button>
+  </div>
+
+  <div class="result-card" id="resultCard">
+    <div style="display:flex; align-items:center; margin-bottom:2px;">
+      <span class="obj-emoji" id="objEmoji">📦</span>
+      <span class="obj-name" id="objName">A identificar...</span>
+    </div>
+    <div style="font-size:13px; color:var(--color-text-secondary);" id="objDesc"></div>
+    <div class="info-grid">
+      <div class="info-item">
+        <div class="info-label"><i class="ti ti-tool" aria-hidden="true"></i> Para que serve</div>
+        <div class="info-val" id="infoUso">—</div>
+      </div>
+      <div class="info-item">
+        <div class="info-label"><i class="ti ti-building-factory" aria-hidden="true"></i> Material</div>
+        <div class="info-val" id="infoMaterial">—</div>
+      </div>
+    </div>
+    <div class="ecoponto none" id="ecoponto">
+      <span class="ecoponto-icon" id="ecoIcon"></span>
+      <div>
+        <div style="font-weight:500; font-size:13px;" id="ecoTipo"></div>
+        <div style="font-size:12px; margin-top:2px;" id="ecoDesc"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="api-note">
+    <i class="ti ti-info-circle" aria-hidden="true"></i>
+    Usa a API Gemini Flash. Obtenha a sua chave gratuita em <a href="https://aistudio.google.com/app/apikey" style="color:var(--color-text-info); margin-left:2px;">aistudio.google.com</a>
+  </div>
+</div>
+
+<script>
+  let stream = null;
+  let cameraOn = false;
+  let geminiKey = '';
+
+  function saveKey() {
+    geminiKey = document.getElementById('apiKeyInput').value.trim();
+    if (geminiKey) {
+      document.getElementById('apiKeyInput').value = '••••••••••••••••';
+      document.getElementById('apiKeyInput').disabled = true;
+    }
+  }
+
+  async function toggleCamera() {
+    if (cameraOn) {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      cameraOn = false;
+      document.getElementById('video').style.display = 'none';
+      document.getElementById('camPlaceholder').style.display = 'block';
+      document.getElementById('btnCam').innerHTML = '<i class="ti ti-camera" aria-hidden="true"></i> Ligar Câmera';
+      document.getElementById('btnCapture').disabled = true;
+      document.getElementById('scanLine').classList.remove('active');
+      ['c1','c2','c3','c4'].forEach(id => document.getElementById(id).classList.remove('active'));
+    } else {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        const video = document.getElementById('video');
+        video.srcObject = stream;
+        video.style.display = 'block';
+        document.getElementById('camPlaceholder').style.display = 'none';
+        document.getElementById('btnCam').innerHTML = '<i class="ti ti-camera-off" aria-hidden="true"></i> Desligar';
+        document.getElementById('btnCapture').disabled = false;
+        document.getElementById('scanLine').classList.add('active');
+        ['c1','c2','c3','c4'].forEach(id => document.getElementById(id).classList.add('active'));
+        cameraOn = true;
+      } catch(e) {
+        alert('Não foi possível aceder à câmera. Verifique as permissões do browser.');
+      }
+    }
+  }
+
+  async function captureAndAnalyze() {
+    if (!geminiKey) {
+      alert('Por favor insira a sua Gemini API Key primeiro.');
+      return;
+    }
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0);
+    const base64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+
+    const btn = document.getElementById('btnCapture');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="ti ti-loader" aria-hidden="true"></i> A analisar<span class="loading-dots"><span></span><span></span><span></span></span>';
+
+    const resultCard = document.getElementById('resultCard');
+    resultCard.classList.add('visible');
+    document.getElementById('objName').textContent = 'A identificar...';
+    document.getElementById('objEmoji').textContent = '🔍';
+    document.getElementById('objDesc').textContent = '';
+    document.getElementById('infoUso').textContent = '—';
+    document.getElementById('infoMaterial').textContent = '—';
+    document.getElementById('ecoponto').className = 'ecoponto none';
+
+    const prompt = `Analisa esta imagem e identifica o objeto principal. Responde APENAS com um JSON válido, sem markdown, neste formato exato:
+{
+  "nome": "Nome do objeto",
+  "emoji": "emoji representativo",
+  "descricao": "Breve descrição em 1 frase",
+  "uso": "Para que serve em 1-2 frases",
+  "material": "De que material é feito",
+  "reciclavel": true ou false,
+  "ecoponto": "papel" | "plastico" | "vidro" | "cinzento" | "pilhas" | "nenhum",
+  "ecoDesc": "Instrução sobre como reciclar ou descartar"
+}
+Responde sempre em Português de Portugal.`;
+
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [
+            { inlineData: { mimeType: 'image/jpeg', data: base64 } },
+            { text: prompt }
+          ]}]
+        })
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error.message);
+      let text = data.candidates[0].content.parts[0].text;
+      text = text.replace(/```json|```/g, '').trim();
+      const obj = JSON.parse(text);
+
+      document.getElementById('objEmoji').textContent = obj.emoji || '📦';
+      document.getElementById('objName').textContent = obj.nome || 'Objeto desconhecido';
+      document.getElementById('objDesc').textContent = obj.descricao || '';
+      document.getElementById('infoUso').textContent = obj.uso || '—';
+      document.getElementById('infoMaterial').textContent = obj.material || '—';
+
+      const ecoEl = document.getElementById('ecoponto');
+      if (obj.reciclavel && obj.ecoponto && obj.ecoponto !== 'nenhum') {
+        const icons = { papel: '🟡', plastico: '🔵', vidro: '🟢', cinzento: '⚫', pilhas: '🔴' };
+        const labels = { papel: 'Ecoponto Amarelo — Papel e Cartão', plastico: 'Ecoponto Azul — Plástico e Metal', vidro: 'Ecoponto Verde — Vidro', cinzento: 'Ecoponto Cinzento — Indiferenciado', pilhas: 'Pilhão — Pilhas e Baterias' };
+        document.getElementById('ecoIcon').textContent = icons[obj.ecoponto] || '♻️';
+        document.getElementById('ecoTipo').textContent = labels[obj.ecoponto] || obj.ecoponto;
+        document.getElementById('ecoDesc').textContent = obj.ecoDesc || '';
+        ecoEl.className = `ecoponto ${obj.ecoponto}`;
+      } else {
+        ecoEl.className = 'ecoponto none';
+      }
+    } catch(e) {
+      document.getElementById('objName').textContent = 'Erro na análise';
+      document.getElementById('objDesc').textContent = e.message || 'Verifique a API Key e tente novamente.';
+    }
+
+    btn.disabled = false;
+    btn.innerHTML = '<i class="ti ti-circle-dot" aria-hidden="true"></i> Capturar e Identificar';
+  }
+</script>
