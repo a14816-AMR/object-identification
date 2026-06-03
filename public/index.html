@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ObjectLens — Identificador de Objetos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Sora:wght@300;400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0c0f;
+      --surface: #111318;
+      --surface2: #181c24;
+      --border: rgba(255,255,255,0.07);
+      --border-accent: rgba(52,211,153,0.4);
+      --text: #f0f2f5;
+      --muted: #6b7280;
+      --accent: #34d399;
+      --accent-dim: rgba(52,211,153,0.12);
+      --accent-glow: rgba(52,211,153,0.25);
+      --amber: #fbbf24;
+      --amber-dim: rgba(251,191,36,0.12);
+      --blue: #60a5fa;
+      --blue-dim: rgba(96,165,250,0.12);
+      --red: #f87171;
+      --red-dim: rgba(248,113,113,0.12);
+      --font-display: 'Sora', sans-serif;
+      --font-mono: 'DM Mono', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-display);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Grid noise overlay ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(52,211,153,0.015) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(52,211,153,0.015) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 2.5rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo-icon {
+      width: 42px;
+      height: 42px;
+      background: var(--accent-dim);
+      border: 1px solid var(--border-accent);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+
+    .logo-text h1 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: var(--text);
+    }
+
+    .logo-text span {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .header-status {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.live { background: var(--accent); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.3; } }
+
+    /* ── Main layout ── */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      align-items: start;
+    }
+
+    @media (max-width: 680px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ── Camera panel ── */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .camera-viewport {
+      position: relative;
+      aspect-ratio: 4/3;
+      background: #070809;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    #video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+
+    .cam-off-state {
+      text-align: center;
+      color: var(--muted);
+    }
+
+    .cam-off-state svg {
+      width: 48px;
+      height: 48px;
+      margin-bottom: 10px;
+      opacity: 0.3;
+    }
+
+    .cam-off-state p {
+      font-size: 12px;
+      font-family: var(--font-mono);
+    }
+
+    /* scan line */
+    .scan-line {
+      position: absolute;
+      left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent 0%, var(--accent) 50%, transparent 100%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .scan-line.active {
+      opacity: 1;
+      animation: scanMove 3s linear infinite;
+    }
+    @keyframes scanMove { 0% { top: 0; } 100% { top: 100%; } }
+
+    /* corner brackets */
+    .bracket {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .bracket.active { opacity: 1; }
+    .bracket-tl { top: 12px; left: 12px; border-top: 1.5px solid var(--accent); border-left: 1.5px solid var(--accent); }
+    .bracket-tr { top: 12px; right: 12px; border-top: 1.5px solid var(--accent); border-right: 1.5px solid var(--accent); }
+    .bracket-bl { bottom: 12px; left: 12px; border-bottom: 1.5px solid var(--accent); border-left: 1.5px solid var(--accent); }
+    .bracket-br { bottom: 12px; right: 12px; border-bottom: 1.5px solid var(--accent); border-right: 1.5px solid var(--accent); }
+
+    /* flash overlay */
+    .flash-overlay {
+      position: absolute;
+      inset: 0;
+      background: white;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .flash-overlay.flash {
+      animation: flashAnim 0.3s ease-out;
+    }
+    @keyframes flashAnim { 0% { opacity:0.8; } 100% { opacity:0; } }
+
+    .camera-controls {
+      padding: 14px 18px;
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn:hover { border-color: rgba(255,255,255,0.15); background: #1e2430; }
+    .btn:active { transform: scale(0.97); }
+
+    .btn-primary {
+      background: var(--accent-dim);
+      border-color: var(--border-accent);
+      color: var(--accent);
+      flex: 2;
+    }
+    .btn-primary:hover { background: rgba(52,211,153,0.2); }
+    .btn-primary:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    canvas { display: none; }
+
+    /* ── Result panel ── */
+    .result-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      min-height: 300px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: var(--muted);
+      padding: 2rem;
+      text-align: center;
+    }
+
+    .empty-state svg { opacity: 0.2; }
+    .empty-state p { font-size: 13px; font-family: var(--font-mono); }
+
+    .result-content { display: none; flex-direction: column; }
+    .result-content.visible { display: flex; }
+
+    /* captured preview */
+    .capture-thumb {
+      width: 100%;
+      aspect-ratio: 4/3;
+      object-fit: cover;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .result-body { padding: 18px; }
+
+    .obj-header {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .obj-emoji {
+      font-size: 32px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .obj-info h2 {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .obj-info p {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      line-height: 1.5;
+    }
+
+    .info-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .info-row {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+
+    .info-row-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 4px;
+    }
+
+    .info-row-val {
+      font-size: 13px;
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    /* ecoponto badge */
+    .ecoponto-badge {
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 8px;
+      border: 1px solid transparent;
+    }
+
+    .ecoponto-badge.papel   { background: rgba(251,191,36,0.1);  border-color: rgba(251,191,36,0.3); }
+    .ecoponto-badge.plastico{ background: rgba(96,165,250,0.1);  border-color: rgba(96,165,250,0.3); }
+    .ecoponto-badge.vidro   { background: rgba(52,211,153,0.1);  border-color: rgba(52,211,153,0.3); }
+    .ecoponto-badge.cinzento{ background: rgba(156,163,175,0.1); border-color: rgba(156,163,175,0.3); }
+    .ecoponto-badge.pilhas  { background: rgba(248,113,113,0.1); border-color: rgba(248,113,113,0.3); }
+    .ecoponto-badge.hidden  { display: none; }
+
+    .eco-circle {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .papel    .eco-circle { background: var(--amber-dim); }
+    .plastico .eco-circle { background: var(--blue-dim); }
+    .vidro    .eco-circle { background: var(--accent-dim); }
+    .cinzento .eco-circle { background: rgba(156,163,175,0.15); }
+    .pilhas   .eco-circle { background: var(--red-dim); }
+
+    .eco-text-label {
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+    .papel    .eco-text-label { color: var(--amber); }
+    .plastico .eco-text-label { color: var(--blue); }
+    .vidro    .eco-text-label { color: var(--accent); }
+    .cinzento .eco-text-label { color: #9ca3af; }
+    .pilhas   .eco-text-label { color: var(--red); }
+
+    .eco-text-desc {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      line-height: 1.4;
+    }
+
+    .curiosity {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-left: 2px solid var(--accent);
+      border-radius: 0 10px 10px 0;
+      padding: 10px 14px;
+    }
+
+    .curiosity-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 4px;
+    }
+
+    .curiosity p {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    /* ── Loading overlay ── */
+    .loading-overlay {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 3rem 2rem;
+      flex: 1;
+    }
+    .loading-overlay.visible { display: flex; }
+
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-label {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* ── History strip ── */
+    .history-section {
+      margin-top: 1.5rem;
+    }
+
+    .history-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .history-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .history-strip::-webkit-scrollbar { height: 3px; }
+    .history-strip::-webkit-scrollbar-track { background: transparent; }
+    .history-strip::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+
+    .history-thumb {
+      width: 64px;
+      height: 64px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: border-color 0.15s;
+    }
+    .history-thumb:hover { border-color: var(--accent); }
+
+    /* ── Toast ── */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-family: var(--font-mono);
+      color: var(--text);
+      transition: transform 0.3s ease;
+      z-index: 999;
+      white-space: nowrap;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .toast.error { border-color: rgba(248,113,113,0.4); color: var(--red); }
+    .toast.success { border-color: var(--border-accent); color: var(--accent); }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <header>
+    <div class="logo-icon">🔍</div>
+    <div class="logo-text">
+      <h1>ObjectLens</h1>
+      <span>Identificador de Objetos</span>
+    </div>
+    <div class="header-status">
+      <div class="dot" id="statusDot"></div>
+      <span id="statusText">câmera desligada</span>
+    </div>
+  </header>
+
+  <div class="main-grid">
+
+    <!-- ── Câmera ── -->
+    <div class="panel">
+      <div class="panel-header">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+          <circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1"/>
+          <circle cx="6" cy="6" r="2" fill="currentColor"/>
+        </svg>
+        câmera em tempo real
+      </div>
+
+      <div class="camera-viewport" id="cameraViewport">
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas"></canvas>
+
+        <div class="cam-off-state" id="camOffState">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+            <path d="M23 7l-7 5 7 5V7z"/>
+            <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+            <line x1="1" y1="1" x2="23" y2="23"/>
+          </svg>
+          <p>Câmera desligada</p>
+        </div>
+
+        <div class="scan-line" id="scanLine"></div>
+        <div class="bracket bracket-tl" id="bTL"></div>
+        <div class="bracket bracket-tr" id="bTR"></div>
+        <div class="bracket bracket-bl" id="bBL"></div>
+        <div class="bracket bracket-br" id="bBR"></div>
+        <div class="flash-overlay" id="flashOverlay"></div>
+      </div>
+
+      <div class="camera-controls">
+        <button class="btn" id="btnCam" onclick="toggleCamera()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M23 7l-7 5 7 5V7z"/>
+            <rect x="1" y="5" width="15" height="14" rx="2"/>
+          </svg>
+          <span id="btnCamLabel">Ligar</span>
+        </button>
+        <button class="btn btn-primary" id="btnCapture" disabled onclick="captureAndIdentify()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/>
+          </svg>
+          <span id="btnCaptureLabel">Capturar e Identificar</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Resultado ── -->
+    <div class="result-panel" id="resultPanel">
+
+      <div class="panel-header">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+          <rect x="1" y="1" width="10" height="10" rx="2" stroke="currentColor" stroke-width="1"/>
+          <path d="M4 6h4M6 4v4" stroke="currentColor" stroke-width="1"/>
+        </svg>
+        análise do objeto
+      </div>
+
+      <!-- Empty state -->
+      <div class="empty-state" id="emptyState">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+          <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+        </svg>
+        <p>Capture um objeto<br/>para ver a análise aqui</p>
+      </div>
+
+      <!-- Loading -->
+      <div class="loading-overlay" id="loadingOverlay">
+        <div class="spinner"></div>
+        <div class="loading-label" id="loadingLabel">a enviar imagem...</div>
+      </div>
+
+      <!-- Result -->
+      <div class="result-content" id="resultContent">
+        <img id="captureThumb" class="capture-thumb" src="" alt="Captura" />
+        <div class="result-body">
+          <div class="obj-header">
+            <div class="obj-emoji" id="objEmoji">📦</div>
+            <div class="obj-info">
+              <h2 id="objName"></h2>
+              <p id="objDesc"></p>
+            </div>
+          </div>
+          <div class="info-rows">
+            <div class="info-row">
+              <div class="info-row-label">⚙ para que serve</div>
+              <div class="info-row-val" id="objUso"></div>
+            </div>
+            <div class="info-row">
+              <div class="info-row-label">⬡ material</div>
+              <div class="info-row-val" id="objMaterial"></div>
+            </div>
+          </div>
+          <div class="ecoponto-badge hidden" id="ecopontoBadge">
+            <div class="eco-circle" id="ecoIcon"></div>
+            <div>
+              <div class="eco-text-label" id="ecoLabel"></div>
+              <div class="eco-text-desc" id="ecoDesc"></div>
+            </div>
+          </div>
+          <div class="curiosity" id="curiosityBox">
+            <div class="curiosity-label">💡 sabia que...</div>
+            <p id="objCuriosity"></p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── Histórico ── -->
+  <div class="history-section" id="historySection" style="display:none;">
+    <div class="history-label">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>
+      </svg>
+      capturas guardadas
+    </div>
+    <div class="history-strip" id="historyStrip"></div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  let stream = null;
+  let cameraOn = false;
+
+  // ── Câmera ──────────────────────────────────────────────────────────────────
+  async function toggleCamera() {
+    if (cameraOn) {
+      stopCamera();
+    } else {
+      await startCamera();
+    }
+  }
+
+  async function startCamera() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+      });
+      const video = document.getElementById('video');
+      video.srcObject = stream;
+      video.style.display = 'block';
+      document.getElementById('camOffState').style.display = 'none';
+      document.getElementById('btnCamLabel').textContent = 'Desligar';
+      document.getElementById('btnCapture').disabled = false;
+      document.getElementById('statusDot').classList.add('live');
+      document.getElementById('statusText').textContent = 'câmera ativa';
+      document.getElementById('scanLine').classList.add('active');
+      ['bTL','bTR','bBL','bBR'].forEach(id => document.getElementById(id).classList.add('active'));
+      cameraOn = true;
+    } catch (e) {
+      showToast('Não foi possível aceder à câmera. Verifique as permissões.', 'error');
+    }
+  }
+
+  function stopCamera() {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    cameraOn = false;
+    const video = document.getElementById('video');
+    video.style.display = 'none';
+    video.srcObject = null;
+    document.getElementById('camOffState').style.display = 'flex';
+    document.getElementById('btnCamLabel').textContent = 'Ligar';
+    document.getElementById('btnCapture').disabled = true;
+    document.getElementById('statusDot').classList.remove('live');
+    document.getElementById('statusText').textContent = 'câmera desligada';
+    document.getElementById('scanLine').classList.remove('active');
+    ['bTL','bTR','bBL','bBR'].forEach(id => document.getElementById(id).classList.remove('active'));
+  }
+
+  // ── Captura + envio para API ─────────────────────────────────────────────────
+  async function captureAndIdentify() {
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+
+    // Flash visual
+    const flash = document.getElementById('flashOverlay');
+    flash.classList.add('flash');
+    setTimeout(() => flash.classList.remove('flash'), 300);
+
+    // Capturar frame
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+
+    // Converter para Blob
+    canvas.toBlob(async (blob) => {
+      if (!blob) { showToast('Erro ao capturar imagem.', 'error'); return; }
+
+      // Mostrar loading
+      setLoading(true, 'a enviar imagem...');
+
+      const formData = new FormData();
+      formData.append('image', blob, `capture_${Date.now()}.jpg`);
+
+      try {
+        setLoading(true, 'a analisar com IA...');
+
+        const res = await fetch('/api/identify', {
+          method: 'POST',
+          body: formData,
+        });
+
+        const data = await res.json();
+
+        if (!res.ok || data.error) {
+          throw new Error(data.error || 'Erro desconhecido');
+        }
+
+        renderResult(data);
+        loadHistory();
+        showToast('Objeto identificado!', 'success');
+      } catch (err) {
+        setLoading(false);
+        showToast(err.message || 'Erro ao identificar. Tente novamente.', 'error');
+      }
+    }, 'image/jpeg', 0.9);
+  }
+
+  // ── Render resultado ─────────────────────────────────────────────────────────
+  function renderResult(data) {
+    const { analysis, imageUrl } = data;
+
+    setLoading(false);
+    document.getElementById('emptyState').style.display = 'none';
+    const rc = document.getElementById('resultContent');
+    rc.classList.add('visible');
+
+    document.getElementById('captureThumb').src = imageUrl;
+    document.getElementById('objEmoji').textContent = analysis.emoji || '📦';
+    document.getElementById('objName').textContent = analysis.nome || 'Objeto';
+    document.getElementById('objDesc').textContent = analysis.descricao || '';
+    document.getElementById('objUso').textContent = analysis.uso || '—';
+    document.getElementById('objMaterial').textContent = analysis.material || '—';
+    document.getElementById('objCuriosity').textContent = analysis.curiosidade || '';
+
+    // Ecoponto
+    const ecoBadge = document.getElementById('ecopontoBadge');
+    const ecoMap = {
+      papel:    { label: 'Ecoponto Amarelo — Papel e Cartão', icon: '🟡' },
+      plastico: { label: 'Ecoponto Azul — Plástico e Metal',  icon: '🔵' },
+      vidro:    { label: 'Ecoponto Verde — Vidro',            icon: '🟢' },
+      cinzento: { label: 'Ecoponto Cinzento — Indiferenciado',icon: '⚫' },
+      pilhas:   { label: 'Pilhão — Pilhas e Baterias',        icon: '🔴' },
+    };
+
+    if (analysis.reciclavel && analysis.ecoponto && ecoMap[analysis.ecoponto]) {
+      const eco = ecoMap[analysis.ecoponto];
+      ecoBadge.className = `ecoponto-badge ${analysis.ecoponto}`;
+      document.getElementById('ecoIcon').textContent = eco.icon;
+      document.getElementById('ecoLabel').textContent = eco.label;
+      document.getElementById('ecoDesc').textContent = analysis.ecoDesc || '';
+    } else {
+      ecoBadge.className = 'ecoponto-badge hidden';
+    }
+  }
+
+  function setLoading(on, label = '') {
+    const lo = document.getElementById('loadingOverlay');
+    const rc = document.getElementById('resultContent');
+    const es = document.getElementById('emptyState');
+
+    if (on) {
+      lo.classList.add('visible');
+      rc.classList.remove('visible');
+      es.style.display = 'none';
+      document.getElementById('loadingLabel').textContent = label;
+      document.getElementById('btnCapture').disabled = true;
+      document.getElementById('btnCaptureLabel').textContent = 'A analisar...';
+    } else {
+      lo.classList.remove('visible');
+      document.getElementById('btnCapture').disabled = false;
+      document.getElementById('btnCaptureLabel').textContent = 'Capturar e Identificar';
+    }
+  }
+
+  // ── Histórico de capturas ────────────────────────────────────────────────────
+  async function loadHistory() {
+    try {
+      const res = await fetch('/api/uploads');
+      const data = await res.json();
+      if (!data.files || data.files.length === 0) return;
+
+      const strip = document.getElementById('historyStrip');
+      strip.innerHTML = '';
+      data.files.slice(0, 20).forEach(f => {
+        const img = document.createElement('img');
+        img.className = 'history-thumb';
+        img.src = f.url;
+        img.title = f.filename;
+        img.alt = 'Captura anterior';
+        strip.appendChild(img);
+      });
+
+      document.getElementById('historySection').style.display = 'block';
+    } catch (e) {
+      // silencioso
+    }
+  }
+
+  // ── Toast ────────────────────────────────────────────────────────────────────
+  function showToast(msg, type = '') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = `toast ${type} show`;
+    setTimeout(() => t.classList.remove('show'), 3000);
+  }
+
+  // Carregar histórico ao arrancar
+  loadHistory();
+</script>
+</body>
+</html>
